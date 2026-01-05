@@ -13,27 +13,29 @@ conn = st.connection("gsheets", type=GSheetsConnection)
 
 def load_all_data():
     try:
-        # ttl=0 is vital for 10+ users to see real-time updates
-        tickets_df = conn.read(worksheet="tickets", ttl=0)
-        menu_df = conn.read(worksheet="menu", ttl=0)
-
-        # Validation to ensure we actually got data
-        if tickets_df.empty or menu_df.empty:
-            st.error("Connected to sheet, but no data was found.")
+        # Try loading tickets first
+        try:
+            tickets_df = conn.read(worksheet="tickets", ttl=0)
+        except Exception as e:
+            st.error(f"Error loading 'tickets' tab: {e}")
             st.stop()
 
-        # Clean TicketID (ensure 4 digits like 0901)
-        tickets_df['TicketID'] = tickets_df['TicketID'].astype(str).apply(lambda x: x.split('.')[0].zfill(4))
-
-        # Ensure boolean types for Streamlit checkboxes/logic
+        # Try loading menu second
+        try:
+            menu_df = conn.read(worksheet="menu", ttl=0)
+        except Exception as e:
+            st.error(f"Error loading 'menu' tab: {e}")
+            st.stop()
+        
+        # Clean data types
+        tickets_df['TicketID'] = tickets_df['TicketID'].astype(str).str.split('.').str[0].str.zfill(4)
         tickets_df['Sold'] = tickets_df['Sold'].fillna(False).astype(bool)
         tickets_df['Visited'] = tickets_df['Visited'].fillna(False).astype(bool)
         tickets_df['Visitor_Seats'] = pd.to_numeric(tickets_df['Visitor_Seats'], errors='coerce').fillna(0).astype(int)
-
+        
         return tickets_df, menu_df
     except Exception as e:
-        st.error(f"Failed to connect to Google Sheets: {e}")
-        st.info("Check if the Sheet names are exactly 'tickets' and 'menu' (case sensitive).")
+        st.error(f"General Connection Error: {e}")
         st.stop()
 
 
@@ -181,4 +183,5 @@ with t4:
     edited_menu = st.data_editor(menu_display, hide_index=True, use_container_width=True)
     if st.button("Update Google Sheet Menu"):
         save_to_gsheets(tickets, edited_menu)
+
         st.success("Menu Synchronized!")
