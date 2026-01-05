@@ -12,32 +12,29 @@ conn = st.connection("gsheets", type=GSheetsConnection)
 
 
 def load_all_data():
+    # Replace these numbers with the actual GIDs from your browser URL
+    TICKETS_GID = "0"  # Usually 0 for the first tab
+    MENU_GID = "1877350595" # Replace with your actual menu tab GID
+    
+    base_url = st.secrets["connections"]["gsheets"]["spreadsheet"]
+    
     try:
-        # Try loading tickets first
-        try:
-            tickets_df = conn.read(worksheet="tickets", ttl=0)
-        except Exception as e:
-            st.error(f"Error loading 'tickets' tab: {e}")
-            st.stop()
-
-        # Try loading menu second
-        try:
-            menu_df = conn.read(worksheet="menu", ttl=0)
-        except Exception as e:
-            st.error(f"Error loading 'menu' tab: {e}")
-            st.stop()
+        # Construct direct export URLs
+        tickets_url = f"{base_url.replace('/edit', '/export')}?format=csv&gid={TICKETS_GID}"
+        menu_url = f"{base_url.replace('/edit', '/export')}?format=csv&gid={MENU_GID}"
         
-        # Clean data types
-        tickets_df['TicketID'] = tickets_df['TicketID'].astype(str).str.split('.').str[0].str.zfill(4)
+        # Read using pandas directly (bypass the library's worksheet locator)
+        tickets_df = pd.read_csv(tickets_url)
+        menu_df = pd.read_csv(menu_url)
+
+        # Basic cleaning
+        tickets_df['TicketID'] = tickets_df['TicketID'].astype(str).str.zfill(4)
         tickets_df['Sold'] = tickets_df['Sold'].fillna(False).astype(bool)
-        tickets_df['Visited'] = tickets_df['Visited'].fillna(False).astype(bool)
-        tickets_df['Visitor_Seats'] = pd.to_numeric(tickets_df['Visitor_Seats'], errors='coerce').fillna(0).astype(int)
         
         return tickets_df, menu_df
     except Exception as e:
-        st.error(f"General Connection Error: {e}")
+        st.error(f"Failed to load data: {e}")
         st.stop()
-
 
 def save_to_gsheets(tickets_df, menu_df=None):
     """Update the Google Sheet"""
@@ -185,3 +182,4 @@ with t4:
         save_to_gsheets(tickets, edited_menu)
 
         st.success("Menu Synchronized!")
+
